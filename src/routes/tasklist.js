@@ -1,15 +1,12 @@
-var DocumentDBClient = require('documentdb').DocumentClient;
-var async = require('async');
+const async = require('async');
 
 function TaskList(taskDao) {
   this.taskDao = taskDao;
 }
 
 TaskList.prototype = {
-  showTasks: function(req, res) {
-    var self = this;
-
-    var querySpec = {
+  showTasks: async function(req, res) {
+    const querySpec = {
       query: 'SELECT * FROM root r WHERE r.completed=@completed',
       parameters: [{
         name: '@completed',
@@ -17,50 +14,43 @@ TaskList.prototype = {
       }]
     };
 
-    self.taskDao.find(querySpec, function(err, items) {
-      if (err) {
-        throw (err);
-      }
-
+    try {
+      const items = await this.taskDao.find(querySpec);
       res.render('index', {
         title: 'My ToDo List ',
         tasks: items
       });
-    });
+    } catch (err) {
+      console.error('Error showing tasks:', err);
+      throw err;
+    }
   },
 
-  addTask: function(req, res) {
-    var self = this;
-    var item = req.body;
+  addTask: async function(req, res) {
+    const item = req.body;
 
-    self.taskDao.addItem(item, function(err) {
-      if (err) {
-        throw (err);
-      }
-
+    try {
+      await this.taskDao.addItem(item);
       res.redirect('/');
-    });
+    } catch (err) {
+      console.error('Error adding task:', err);
+      throw err;
+    }
   },
 
-  completeTask: function(req, res) {
-    var self = this;
-    var completedTasks = Object.keys(req.body);
+  completeTask: async function(req, res) {
+    const completedTasks = Object.keys(req.body);
 
-    async.forEach(completedTasks, function taskIterator(completedTask, callback) {
-      self.taskDao.updateItem(completedTask, function(err) {
-        if (err) {
-          callback(err);
-        } else {
-          callback(null);
-        }
-      });
-    }, function goHome(err) {
-      if (err) {
-        throw err;
-      } else {
-        res.redirect('/');
+    try {
+      // Process tasks sequentially to avoid race conditions
+      for (const completedTask of completedTasks) {
+        await this.taskDao.updateItem(completedTask);
       }
-    });
+      res.redirect('/');
+    } catch (err) {
+      console.error('Error completing task:', err);
+      throw err;
+    }
   }
 };
 

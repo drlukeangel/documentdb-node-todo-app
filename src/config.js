@@ -1,8 +1,8 @@
 var config = {}
 
-config.host = process.env.HOST || "[URI for DocumentDB endpoint]";
-config.authKey = process.env.AUTH_KEY || "[Master key for DocumentDB]";
+config.endpoint = process.env.COSMOS_ENDPOINT || process.env.HOST || "[URI for Cosmos DB endpoint]";
+config.key = process.env.COSMOS_KEY || process.env.AUTH_KEY || "[Master key for Cosmos DB]";
 config.databaseId = "ToDoList";
-config.collectionId = "Items";
+config.containerId = "Items";
 
 module.exports = config;

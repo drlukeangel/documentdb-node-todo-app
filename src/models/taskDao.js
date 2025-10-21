@@ -1,83 +1,59 @@
-var DocumentDBClient = require('documentdb').DocumentClient;
-var docdbUtils = require('./docdbUtils');
+const cosmosUtils = require('./docdbUtils');
 
-function TaskDao(documentDBClient, databaseId, collectionId) {
-  this.client = documentDBClient;
+function TaskDao(cosmosClient, databaseId, containerId) {
+  this.client = cosmosClient;
   this.databaseId = databaseId;
-  this.collectionId = collectionId;
+  this.containerId = containerId;
 
   this.database = null;
-  this.collection = null;
+  this.container = null;
 }
 
 TaskDao.prototype = {
-  init: function(callback) {
-    var self = this;
-
-    docdbUtils.getOrCreateDatabase(self.client, self.databaseId, function(err, db) {
-      if (err) {
-        callback(err);
-      }
-
-      self.database = db;
-      docdbUtils.getOrCreateCollection(self.client, self.database._self, self.collectionId, function(err, coll) {
-        if (err) {
-          callback(err);
-        }
-
-        self.collection = coll;
-      });
-    });
+  init: async function() {
+    this.database = await cosmosUtils.getOrCreateDatabase(this.client, this.databaseId);
+    this.container = await cosmosUtils.getOrCreateContainer(this.database, this.containerId);
   },
 
-  find: function(querySpec, callback) {
-    var self = this;
+  find: async function(querySpec) {
+    if (!this.container) {
+      throw new Error("Container is not initialized. Please call init() first.");
+    }
 
-    self.client.queryDocuments(self.collection._self, querySpec).toArray(function(err, results) {
-      if (err) {
-        callback(err);
-      } else {
-        callback(null, results);
-      }
-    });
+    const { resources } = await this.container.items.query(querySpec).fetchAll();
+    return resources;
   },
 
-  addItem: function(item, callback) {
-    var self = this;
+  addItem: async function(item) {
+    if (!this.container) {
+      throw new Error("Container is not initialized. Please call init() first.");
+    }
+
     item.date = Date.now();
     item.completed = false;
-    self.client.createDocument(self.collection._self, item, function(err, doc) {
-      if (err) {
-        callback(err);
-      } else {
-        callback(null);
-      }
-    });
+
+    const { resource } = await this.container.items.create(item);
+    return resource;
   },
 
-  updateItem: function(itemId, callback) {
-    var self = this;
+  updateItem: async function(itemId) {
+    if (!this.container) {
+      throw new Error("Container is not initialized. Please call init() first.");
+    }
 
-    self.getItem(itemId, function(err, doc) {
-      if (err) {
-        callback(err);
-      } else {
-        doc.completed = true;
-        self.client.replaceDocument(doc._self, doc, function(err, replaced) {
-          if (err) {
-            callback(err);
-          } else {
-            callback(null);
-          }
-        });
-      }
-    });
+    const doc = await this.getItem(itemId);
+    doc.completed = true;
+
+    const { resource } = await this.container.item(itemId, itemId).replace(doc);
+    return resource;
   },
 
-  getItem: function(itemId, callback) {
-    var self = this;
+  getItem: async function(itemId) {
+    if (!this.container) {
+      throw new Error("Container is not initialized. Please call init() first.");
+    }
 
-    var querySpec = {
+    const querySpec = {
       query: 'SELECT * FROM root r WHERE r.id=@id',
       parameters: [{
         name: '@id',
@@ -85,13 +61,8 @@ TaskDao.prototype = {
       }]
     };
 
-    self.client.queryDocuments(self.collection._self, querySpec).toArray(function(err, results) {
-      if (err) {
-        callback(err);
-      } else {
-        callback(null, results[0]);
-      }
-    });
+    const { resources } = await this.container.items.query(querySpec).fetchAll();
+    return resources[0];
   }
 };
 
